@@ -1,4 +1,13 @@
 {
   "version": 1,
-  "jugadores": {}
+  "jugadores": {
+    "u:fresh": {
+      "nombre": "Fresh",
+      "record": 0,
+      "mejorFicha": 0,
+      "registrado": "2027-01-01T23:27:03.705Z",
+      "actualizado": "2027-01-01T23:27:03.705Z",
+      "retos": {}
+    }
+  }
 }
