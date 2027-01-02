@@ -26,7 +26,14 @@
       "actualizado": "2027-01-02T13:56:52.034Z"
     },
     "u:sarita": {
-      "retos": {},
+      "retos": {
+        "2027-01-02": {
+          "puntos": 4,
+          "mov": 1,
+          "ficha": 4,
+          "fin": false
+        }
+      },
       "nombre": "Sarita",
       "record": 1640,
       "mejorFicha": 128,
