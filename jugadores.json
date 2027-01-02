@@ -28,10 +28,10 @@
     "u:sarita": {
       "retos": {
         "2027-01-02": {
-          "puntos": 964,
-          "mov": 91,
+          "puntos": 1116,
+          "mov": 100,
           "ficha": 128,
-          "fin": false
+          "fin": true
         }
       },
       "nombre": "Sarita",
