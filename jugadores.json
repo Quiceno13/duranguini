@@ -18,11 +18,19 @@
       "actualizado": "2027-01-02T13:56:10.682Z"
     },
     "u:sara": {
+      "retos": {},
       "nombre": "Sara",
       "record": 0,
       "mejorFicha": 0,
       "registrado": "2027-01-02T13:56:52.034Z",
-      "actualizado": "2027-01-02T13:56:52.034Z",
+      "actualizado": "2027-01-02T13:56:52.034Z"
+    },
+    "u:sarita": {
+      "nombre": "Sarita",
+      "record": 0,
+      "mejorFicha": 0,
+      "registrado": "2027-01-02T14:00:19.646Z",
+      "actualizado": "2027-01-02T14:00:19.646Z",
       "retos": {}
     }
   }
