@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1220">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text x='50' y='54' font-size='86' text-anchor='middle' dominant-baseline='middle'>💜</text></svg>">
 <title>Nuestro 2048 💜</title>
 <style>
 :root{
@@ -49,10 +50,11 @@ th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}
 #estado{text-align:center;min-height:1.4em}
 details summary{cursor:pointer;color:var(--lila);font-weight:600}
 
-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
-.marcadores{display:flex;gap:8px}
-.caja{background:var(--panel);border-radius:12px;padding:6px 14px;text-align:center;min-width:86px}
-.caja small{display:block;font-size:.7rem;color:var(--suave)}
+header{margin-bottom:12px}
+.marcadores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.caja{background:var(--panel);border-radius:12px;padding:6px;text-align:center;min-width:0}
+.caja.rival{border:2px solid var(--rojo)}
+.caja small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.7rem;color:var(--suave)}
 .caja strong{font-size:1.25rem;font-variant-numeric:tabular-nums}
 #quien{font-weight:700;overflow-wrap:anywhere}
 
@@ -132,7 +134,6 @@ input[type=date]{color-scheme:dark}
       </table>
     </div>
 
-    <!--
     <details class="panel">
       <summary>Configuración (solo una vez)</summary>
       <p class="nota">Lo hace una sola persona. El token y la fecha se guardan cifrados con la clave; tu pareja solo necesita la clave.</p>
@@ -150,15 +151,13 @@ input[type=date]{color-scheme:dark}
       <input id="frase" type="password" autocomplete="new-password">
       <button class="ancho" id="configurar" type="button">Guardar configuración</button>
     </details>
-    -->
 
     <details class="panel" id="panelFotos" hidden>
-      <summary>Nuestras fotos y enlace</summary>
+      <summary>Nuestras fotos</summary>
       <p class="nota" id="cuantas"></p>
       <label for="archivos">Agregar fotos (se suben cifradas)</label>
       <input id="archivos" type="file" accept="image/*" multiple>
       <button class="ancho sec" id="quitarFotos" type="button">Quitar todas las fotos</button>
-      <button class="ancho" id="enlace" type="button">Copiar enlace para mi pareja</button>
       <button class="ancho sec" id="salir" type="button">Olvidar la clave en este dispositivo</button>
     </details>
   </section>
@@ -169,6 +168,7 @@ input[type=date]{color-scheme:dark}
       <div class="marcadores">
         <div class="caja"><small>PUNTAJE</small><strong id="puntos">0</strong></div>
         <div class="caja"><small id="etiqueta">RÉCORD</small><strong id="record">0</strong></div>
+        <div class="caja rival"><small id="rivalNombre">RIVAL</small><strong id="rivalPuntos">-</strong></div>
       </div>
     </header>
     <div id="tablero">
@@ -281,12 +281,30 @@ async function abrirSello(bytes, texto){
 }
 
 async function api(cfg, ruta, opciones = {}){
-  const consulta = opciones.method ? "" : "?ref=" + encodeURIComponent(cfg.rama);
+  const consulta = opciones.method ? "" : "?ref=" + encodeURIComponent(cfg.ramaLeer || cfg.rama);
   return fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.usuario)}/${encodeURIComponent(cfg.repo)}/contents/${ruta}${consulta}`, {
     ...opciones, cache:"no-store",
     headers:{Authorization:"Bearer " + cfg.token, Accept:"application/vnd.github+json"}
   });
 }
+const RAMA_DATOS = "marcador";
+let ramaLista = false;
+async function asegurarRama(cfg){
+  if (ramaLista) return;
+  const git = (ruta, opciones = {}) => fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.usuario)}/${encodeURIComponent(cfg.repo)}/git/${ruta}`, {
+    ...opciones, cache:"no-store",
+    headers:{Authorization:"Bearer " + cfg.token, Accept:"application/vnd.github+json"}});
+  let r = await git("ref/heads/" + RAMA_DATOS);
+  if (r.status === 404) {
+    const base = await git("ref/heads/" + cfg.rama);
+    if (!base.ok) throw new Error(base.status);
+    r = await git("refs", {method:"POST", body:JSON.stringify({ref:"refs/heads/" + RAMA_DATOS, sha:(await base.json()).object.sha})});
+    if (r.status === 422) r = {ok:true};   // la creó el otro celular
+  }
+  if (!r.ok) throw new Error(r.status);
+  ramaLista = true;
+}
+
 async function leerRepo(cfg, ruta){
   const r = await api(cfg, ruta);
   if (r.status === 404) return null;
@@ -312,7 +330,8 @@ const deBase64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\
 function estado(texto){ $("estado").textContent = texto; }
 
 async function sincronizarAhora(){
-  const {usuario, repo, rama, token} = secreto || {};
+  const {usuario, repo, token} = secreto || {};
+  const rama = RAMA_DATOS;
   if (!usuario || !repo || !token) {
     // Sin token: solo se puede leer el JSON publicado
     try {
@@ -327,6 +346,7 @@ async function sincronizarAhora(){
   const cabeceras = {Authorization:"Bearer " + token, Accept:"application/vnd.github+json"};
   estado("Sincronizando…");
   try {
+    await asegurarRama(secreto);
     for (let intento = 0; intento < 3; intento++) {
       const r = await fetch(url + "?ref=" + encodeURIComponent(rama), {headers:cabeceras, cache:"no-store"});
       if (!r.ok) throw new Error(r.status);
@@ -361,6 +381,39 @@ function enFila(tarea){
   return cola;
 }
 const sincronizar = () => enFila(sincronizarAhora);
+
+let ultimoEnvio = 0;
+function programarEnvio(){
+  if (temporizador) return;
+  temporizador = setTimeout(() => { temporizador = null; ultimoEnvio = Date.now(); sincronizar(); },
+    Math.max(0, 15000 - (Date.now() - ultimoEnvio)));
+}
+function cancelarEnvio(){ clearTimeout(temporizador); temporizador = null; }
+
+// Mientras se juega, consulta el marcador del otro cada 5 segundos (solo lee)
+let consultando = false;
+setInterval(async () => {
+  if (!actual || consultando || document.hidden || !secreto?.token) return;
+  consultando = true;
+  try {
+    const archivo = await leerRepo({...secreto, ramaLeer:RAMA_DATOS}, ARCHIVO);
+    if (archivo) {
+      datos = unir(JSON.parse(new TextDecoder().decode(archivo.bytes)), datos);
+      escribir("n2048:datos", datos);
+      pintarRival();
+    }
+  } catch {} finally { consultando = false; }
+}, 5000);
+
+function pintarRival(){
+  if (!actual) return;
+  const valor = j => reto ? j.retos?.[reto]?.puntos : j.record;
+  const mejor = Object.entries(datos.jugadores)
+    .filter(([id, j]) => id !== actual && valor(j) !== undefined)
+    .map(([, j]) => j).sort((a,b) => valor(b) - valor(a))[0];
+  $("rivalNombre").textContent = mejor ? mejor.nombre.toUpperCase() : "RIVAL";
+  $("rivalPuntos").textContent = mejor ? valor(mejor) : "-";
+}
 
 /* ---------- Clave compartida, días juntos y fotos ---------- */
 async function entrarConClave(texto, silencioso){
@@ -547,6 +600,7 @@ function pintarInicio(){
     : j ? `Tu récord: ${j.record} puntos` : "Jugador nuevo: tu récord empieza en 0";
   pintarReto();
   pintarExtras();
+  pintarRival();
   if (actual && !reto && buscar(actual)) $("record").textContent = Math.max(buscar(actual).record, puntos);
 }
 
@@ -655,9 +709,8 @@ function despuesDeMover(){
     $("puntos").textContent = puntos;
     $("record").textContent = LIMITE - movs;
     guardarPartida();
-    clearTimeout(temporizador);
-    if (terminado) { aviso("Reto terminado 💜", `Hiciste ${puntos} puntos.`, "Volver al inicio"); sincronizar(); }
-    else temporizador = setTimeout(sincronizar, 15000);
+    if (terminado) { cancelarEnvio(); aviso("Reto terminado 💜", `Hiciste ${puntos} puntos.`, "Volver al inicio"); sincronizar(); }
+    else programarEnvio();
     return;
   }
   const mejora = puntos > j.record || maxima > j.mejorFicha;
@@ -679,9 +732,7 @@ function despuesDeMover(){
     aviso("Fin del juego", `Hiciste ${puntos} puntos.`, "Jugar otra vez");
     sincronizar();
   } else if (mejora) {
-    // Espera una pausa para no crear un commit en cada jugada
-    clearTimeout(temporizador);
-    temporizador = setTimeout(sincronizar, 15000);
+    programarEnvio();
   }
   guardarPartida();
 }
@@ -727,6 +778,7 @@ function mostrarJuego(){
   $("etiqueta").textContent = reto ? "QUEDAN" : "RÉCORD";
   $("record").textContent = reto ? LIMITE - movs : buscar(actual).record;
   $("reiniciar").hidden = !!reto;
+  pintarRival();
   $("inicio").hidden = true;
   $("juego").hidden = false;
 }
@@ -784,7 +836,7 @@ $("reiniciar").onclick = () => { sincronizar(); nuevaPartida(); };
 $("volver").onclick = () => {
   actual = null;
   reto = null;
-  clearTimeout(temporizador);
+  cancelarEnvio();
   $("juego").hidden = true;
   $("inicio").hidden = false;
   pintarInicio();
@@ -814,11 +866,6 @@ $("archivos").onchange = e => {
 };
 $("quitarFotos").onclick = () => {
   if (confirm("¿Quitar todas las fotos del fondo?")) enFila(() => cambiarListaFotos(() => []));
-};
-$("enlace").onclick = async () => {
-  const url = location.origin + location.pathname + "#clave=" + encodeURIComponent(frase);
-  try { await navigator.clipboard.writeText(url); estado("Enlace copiado. Envíalo solo a tu pareja."); }
-  catch { prompt("Copia el enlace:", url); }
 };
 $("salir").onclick = () => {
   try { localStorage.removeItem("n2048:secreto"); localStorage.removeItem("n2048:frase"); } catch {}
@@ -851,9 +898,7 @@ $("rama").value = inicial.rama;
 $("desde").value = secreto?.desde || "";
 $("nombre").value = leer("n2048:ultimo", "");
 pintarInicio();
-const deEnlace = location.hash.startsWith("#clave=") ? decodeURIComponent(location.hash.slice(7)) : "";
-if (deEnlace) history.replaceState(null, "", location.pathname);
-if (deEnlace || frase) entrarConClave(deEnlace || frase, !deEnlace);
+if (frase) entrarConClave(frase, true);
 sincronizar();
 </script>
 </body>
